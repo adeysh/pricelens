@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "PriceLens",
+  "version": "0.1.0",
+  "description": "Instantly discover product and SaaS pricing.",
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "permissions": [
+    "activeTab"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ]
+    }
+  ]
+}
