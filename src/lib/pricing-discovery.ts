@@ -3,4 +3,6 @@ export const COMMON_PRICING_PATHS = [
   "/plans",
   "/pricing/",
   "/plans/",
+  "/pricing.html",
+  "/plans.html",
 ];

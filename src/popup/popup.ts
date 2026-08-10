@@ -66,8 +66,15 @@ async function findPricing(): Promise<void> {
 
     const bestLink = links[0];
 
+    const sourceText =
+      bestLink.source === "page-link"
+        ? "Found on this page"
+        : "Discovered automatically";
+
     statusElement!.innerHTML = `
-      <strong>Pricing page found</strong>
+      <strong>Potential pricing page</strong>
+      <br />
+      <span>${sourceText}</span>
       <br />
       <a
         href="${bestLink.url}"

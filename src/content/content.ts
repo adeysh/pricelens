@@ -1,4 +1,5 @@
 import type { PricingLink } from "../types/pricing";
+import { COMMON_PRICING_PATHS } from "../lib/pricing-discovery";
 
 console.log("[PriceLens] Content script loaded.");
 
@@ -143,14 +144,104 @@ function scoreLink(anchor: HTMLAnchorElement): number {
   return score;
 }
 
-function findPricingLinks(): PricingLink[] {
+async function checkCommonPricingPaths(): Promise<PricingLink[]> {
+  const checks = COMMON_PRICING_PATHS.map(
+    async (path): Promise<PricingLink | null> => {
+      const url = new URL(path, window.location.origin);
+
+      try {
+        const response = await fetch(url.href, {
+          method: "GET",
+          credentials: "include",
+          redirect: "follow",
+        });
+
+        if (!response.ok) {
+          return null;
+        }
+
+        const html = await response.text();
+
+        if (!containsPricingSignals(html)) {
+          return null;
+        }
+
+        return {
+          url: response.url,
+          text: path === "/plans" || path === "/plans/" ? "Plans" : "Pricing",
+          score: getCommonPathScore(path),
+          source: "common-path",
+        };
+      } catch (error) {
+        console.debug(`[PriceLens] Could not check ${url.href}`, error);
+
+        return null;
+      }
+    },
+  );
+
+  const results = await Promise.all(checks);
+
+  return results.filter((result): result is PricingLink => result !== null);
+}
+
+function getCommonPathScore(path: string): number {
+  switch (path) {
+    case "/pricing":
+      return 100;
+
+    case "/pricing/":
+      return 95;
+
+    case "/plans":
+      return 85;
+
+    case "/plans/":
+      return 80;
+
+    case "/pricing.html":
+      return 70;
+
+    case "/plans.html":
+      return 65;
+
+    default:
+      return 50;
+  }
+}
+
+function containsPricingSignals(html: string): boolean {
+  const text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+
+  const signals = [
+    "pricing",
+    "pricing plans",
+    "plans & pricing",
+    "monthly",
+    "yearly",
+    "per month",
+    "per year",
+    "free trial",
+  ];
+
+  const matches = signals.filter((signal) => text.includes(signal));
+
+  return matches.length >= 2;
+}
+
+async function findPricingLinks(): Promise<PricingLink[]> {
   const currentOrigin = window.location.origin;
 
   const anchors = Array.from(
     document.querySelectorAll<HTMLAnchorElement>("a[href]"),
   );
 
-  const results: PricingLink[] = anchors
+  const pageLinks: PricingLink[] = anchors
     .filter((anchor) => {
       try {
         return new URL(anchor.href).origin === currentOrigin;
@@ -162,10 +253,17 @@ function findPricingLinks(): PricingLink[] {
       url: anchor.href,
       text: anchor.textContent?.trim() || anchor.href,
       score: scoreLink(anchor),
+      source: "page-link" as const,
     }))
     .filter((link) => link.score > 0);
 
-  return results.sort((a, b) => b.score - a.score).slice(0, 5);
+  if (pageLinks.length > 0) {
+    return pageLinks.sort((a, b) => b.score - a.score).slice(0, 5);
+  }
+
+  const fallbackLinks = await checkCommonPricingPaths();
+
+  return fallbackLinks.sort((a, b) => b.score - a.score).slice(0, 5);
 }
 
 chrome.runtime.onMessage.addListener(
@@ -174,11 +272,22 @@ chrome.runtime.onMessage.addListener(
       return;
     }
 
-    const links = findPricingLinks();
+    findPricingLinks()
+      .then((links) => {
+        sendResponse({
+          success: true,
+          links,
+        });
+      })
+      .catch((error) => {
+        console.error("[PriceLens] Pricing discovery failed:", error);
 
-    sendResponse({
-      success: true,
-      links,
-    });
+        sendResponse({
+          success: false,
+          links: [],
+        });
+      });
+
+    return true;
   },
 );
