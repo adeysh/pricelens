@@ -78,9 +78,10 @@ async function findPricing(): Promise<void> {
       </a>
     `;
   } catch (error) {
-    console.error(error);
+    console.error("[PriceLens] Failed to scan page:", error);
 
-    statusElement!.textContent = "Unable to scan this page.";
+    statusElement!.textContent =
+      "Couldn't access this page. Try refreshing it.";
   }
 }
 
