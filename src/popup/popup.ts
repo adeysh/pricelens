@@ -1,5 +1,7 @@
 import "./popup.css";
 
+import type { PricingLink } from "../types/pricing";
+
 const hostnameElement =
   document.querySelector<HTMLParagraphElement>("#hostname");
 
@@ -33,8 +35,55 @@ async function initialize(): Promise<void> {
   }
 }
 
-scanButton?.addEventListener("click", () => {
-  statusElement!.textContent = "Pricing detection coming soon...";
-});
+async function findPricing(): Promise<void> {
+  const tab = await getCurrentTab();
+
+  if (!tab?.id) {
+    statusElement!.textContent = "Could not find the current tab.";
+
+    return;
+  }
+
+  statusElement!.textContent = "Looking for pricing...";
+
+  try {
+    const response = await chrome.tabs.sendMessage(tab.id, {
+      type: "FIND_PRICING_LINKS",
+    });
+
+    if (!response?.success) {
+      statusElement!.textContent = "Could not scan this page.";
+
+      return;
+    }
+
+    const links = response.links as PricingLink[];
+
+    if (links.length === 0) {
+      statusElement!.textContent = "No pricing page found.";
+      return;
+    }
+
+    const bestLink = links[0];
+
+    statusElement!.innerHTML = `
+      <strong>Pricing page found</strong>
+      <br />
+      <a
+        href="${bestLink.url}"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        ${bestLink.text}
+      </a>
+    `;
+  } catch (error) {
+    console.error(error);
+
+    statusElement!.textContent = "Unable to scan this page.";
+  }
+}
+
+scanButton?.addEventListener("click", findPricing);
 
 initialize();
